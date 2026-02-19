@@ -800,6 +800,40 @@ class ADSL_RxPacket
      Len+=sprintf(Out+Len, " #%d %1.0fdBm %de", RxChan, -0.5*RxRSSI, RxErr);
      return Len; }
 
+   uint8_t WritePFLAA(char *NMEA, uint8_t Status, int32_t LatDist, int32_t LonDist, int32_t AltDist)
+   { uint8_t Len=0;
+     Len+=Format_String(NMEA+Len, "$PFLAA,");                             // sentence name and alarm-level (but no alarms for trackers)
+     NMEA[Len++]='0'+Status;
+     NMEA[Len++]=',';
+     Len+=Format_SignDec(NMEA+Len, LatDist);
+     NMEA[Len++]=',';
+     Len+=Format_SignDec(NMEA+Len, LonDist);
+     NMEA[Len++]=',';
+     Len+=Format_SignDec(NMEA+Len, AltDist);                              // [m] relative altitude
+     NMEA[Len++]=',';
+     uint8_t AddrType = Packet.getAddrTypeOGN();
+#ifdef WITH_SKYDEMON
+     if(AddrType!=1) AddrType=2;                                          // SkyDemon only accepts 1 or 2
+#endif
+     NMEA[Len++]='0'+AddrType;                                            // address-type (3=OGN)
+     NMEA[Len++]=',';
+     uint32_t Addr = Packet.getAddress();                                 // [24-bit] address
+     Len+=Format_Hex(NMEA+Len, (uint8_t)(Addr>>16));                      // XXXXXX 24-bit address: RND, ICAO, FLARM, OGN
+     Len+=Format_Hex(NMEA+Len, (uint16_t)Addr);
+     NMEA[Len++]=',';
+     Len+=Format_UnsDec(NMEA+Len, ((uint32_t)Packet.getTrack()*225+16)>>5, 4, 1); // [deg] heading
+     NMEA[Len++]=',';
+     Len+=Format_SignDec(NMEA+Len, (int32_t)0, 2, 1);                            // [deg/sec] turn rate
+     NMEA[Len++]=',';
+     Len+=Format_UnsDec(NMEA+Len, ((uint32_t)Packet.getSpeed()*5+1)>>1, 2, 1);   // [m/s] ground speed
+     NMEA[Len++]=',';
+     Len+=Format_SignDec(NMEA+Len, ((int32_t)Packet.getClimb()*5+2)>>2, 2, 1);   // [m/s] climb/sink rate
+     NMEA[Len++]=',';
+     NMEA[Len++]=HexDigit(Packet.getAcftTypeOGN());                       // [0..F] aircraft-type: 1=glider, 2=tow plane, etc.
+     Len+=NMEA_AppendCheckCRNL(NMEA, Len);
+     NMEA[Len]=0;
+     return Len; }                                                        // return number of formatted characters
+
    uint8_t PosTime(void) const { return Packet.TimeStamp; }    // [1/4sec] short timestamp 0.00..14.75 sec
 
    // calculate distance vector [LatDist, LonDist] from a given reference [RefLat, Reflon]

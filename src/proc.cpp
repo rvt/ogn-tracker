@@ -654,21 +654,25 @@ static void ProcessRxADSL(ADSL_RxPacket *RxPacket, uint8_t RxPacketIdx, uint32_t
     if(AlarmLevel>3) Play(Play_Vol_1 | Play_Oct_2 | 7, 3);                            // if Knob>12 => make a beep for every received packet
 #endif
 #endif // WITH_LOOKOUT
-/*
 #ifdef WITH_PFLAA
     if( Parameters.Verbose    // print PFLAA on the console for received packets
 #ifdef WITH_LOOKOUT
     && (!Tgt)
 #endif
     )
-    { uint8_t Len=RxPacket->WritePFLAA(Line, Warn, LatDist, LonDist, RxPacket->Packet.DecodeAltitude()-GPS_Altitude/10);
+    { uint8_t Len=RxPacket->WritePFLAA(Line, Warn, LatDist, LonDist, RxPacket->Packet.getAlt()-GPS_Altitude/10);
       xSemaphoreTake(CONS_Mutex, portMAX_DELAY);
       Format_String(CONS_UART_Write, Line, 0, Len);
       xSemaphoreGive(CONS_Mutex);
     }
 #endif
-*/
   }
+  else if(Parameters.Verbose)
+  { int Len=RxPacket->Packet.Print(Line);
+    if(Len>=0 && Len<159) { Line[Len++]='\n'; Line[Len]=0; }
+    xSemaphoreTake(CONS_Mutex, portMAX_DELAY);
+    Format_String(CONS_UART_Write, Line);
+    xSemaphoreGive(CONS_Mutex); }
 }
 
 static void DecodeRxOGN(FSK_RxPacket *RxPkt)
@@ -702,6 +706,24 @@ static void DecodeRxADSL(FSK_RxPacket *RxPkt)
   RxPacket->Packet.Descramble();
   // Serial.printf("DecodeRxADSL : #%d %02X:%06X Err:%d Corr:%d\n",
   //          RxPkt->Channel, RxPacket->Packet.getAddrTable(), RxPacket->Packet.getAddress(), RxPkt->ErrCount(), CorrErr);
+  ProcessRxADSL(RxPacket, RxPacketIdx, RxPkt->Time); }
+
+static void DecodeRxHDR(FSK_RxPacket *RxPkt)
+{ uint8_t RxPacketIdx  = ADSL_RelayQueue.getNew();                   // get place for this new packet
+  ADSL_RxPacket *RxPacket = ADSL_RelayQueue[RxPacketIdx];
+  int CorrErr=RxPkt->ErrCount();
+  // if(RxPkt->Manchester) CorrErr=ADSL_Packet::Correct(RxPkt->Data, RxPkt->Err);
+#ifdef DEBUG_PRINT
+  Serial.printf("DecodeRxHDR: #%d [%d] Err:%d [%d]\n",
+          RxPkt->Channel, RxPkt->Bytes, RxPkt->ErrCount(), RxPacketIdx);
+#endif
+  // if(CorrErr<0) return;
+  memcpy(&(RxPacket->Packet.Version), RxPkt->Data, RxPacket->Packet.TxBytes-3);
+  RxPacket->RxErr   = CorrErr;
+  RxPacket->RxChan  = RxPkt->Channel;
+  RxPacket->RxRSSI  = RxPkt->RSSI;
+  RxPacket->Correct = 1;
+  RxPacket->Packet.Descramble();
   ProcessRxADSL(RxPacket, RxPacketIdx, RxPkt->Time); }
 
 static void DecodeRxLDR(FSK_RxPacket *RxPkt)
@@ -738,6 +760,7 @@ static void DecodeRxPacket(FSK_RxPacket *RxPkt)
 { if(RxPkt->SysID==Radio_SysID_OGN ) return DecodeRxOGN (RxPkt);
   if(RxPkt->SysID==Radio_SysID_ADSL) return DecodeRxADSL(RxPkt);
   if(RxPkt->SysID==Radio_SysID_LDR ) return DecodeRxLDR (RxPkt);
+  if(RxPkt->SysID==Radio_SysID_HDR ) return DecodeRxHDR (RxPkt);
   if(RxPkt->SysID==Radio_SysID_FLR)
   { int CorrBits=Flarm_Packet::Correct(RxPkt->Data, RxPkt->Err, 4);
     uint16_t CRC=Flarm_Packet::checkCRC(RxPkt->Data, Flarm_Packet::Bytes);
