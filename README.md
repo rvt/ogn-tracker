@@ -1,3 +1,8 @@
+# WARNING
+
+I added a static GPS position to this version for testing
+DONT USE FOR FLYING
+
 # ESP32 OGN-Tracker
 OGN Tracker implementation on ESP32 devices or anything which can be handled with platformio
 

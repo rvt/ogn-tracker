@@ -1012,7 +1012,8 @@ class GPS_Position: public GPS_Time
      NMEAframes=0; NMEAerrors=0; }
 
    bool isValid(void) const                          // is GPS data is valid = GPS lock
-   { if(!isTimeValid()) return 0;                    // is GPS time valid/present ?
+   {
+     if(!isTimeValid()) return 0;                    // is GPS time valid/present ?
      if(!isDateValid()) return 0;                    // is GPS date valid/present ?
      if(FixQuality==0)  return 0;                    // Fix quality must be 1=GPS or 2=DGPS
      if(FixMode==1)     return 0;                    // if GSA says "no lock" (when GSA is not there, FixMode=0)

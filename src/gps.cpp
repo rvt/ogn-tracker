@@ -109,6 +109,80 @@ EventGroupHandle_t GPS_Event = 0;
 FlightMonitor Flight;
 static uint32_t RndID_TimeToChange = 0;
 
+class GPS_Position;
+    GPS_Position* staticPos() {
+    // Create a GPS_Position object
+    static GPS_Position position;
+
+    // Clear any existing data
+    position.Clear();
+
+    // Set the date and time (inherited from GPS_Time)
+    position.Year = 24;      // 2024
+    position.Month = 1;      // January
+    position.Day = 15;       // 15th
+    position.Hour = 12;      // 12:00:00.000 UTC
+    position.Min = 0;
+    position.Sec = 0;
+    position.mSec = 0;
+
+    // Set latitude: 52.0 degrees
+    // Format: [0.0001/60 deg] = degrees * 60 * 10000
+    // 52.0 * 60 = 3120 minutes
+    // 3120 * 10000 = 31,200,000
+    position.Latitude = 5289261 * 6;  // 52.0 degrees = 31,200,000
+
+    // Set longitude: 4.2 degrees
+    // 4.2 * 60 = 252 minutes
+    // 252 * 10000 = 2,520,000
+    position.Longitude = 4736 * 60 * 100 / 10;  // 4.2 degrees = 2,520,000
+
+    // Set altitude: 0 meters [0.1 meter units]
+    position.Altitude = 1000;
+
+    // Set Geoid separation (difference between geoid and ellipsoid) - typical value for this region
+    position.GeoidSeparation = 430;  // 43.0 meters (typical for Netherlands)
+
+    // Set fix quality (1 = GPS fix)
+    position.FixQuality = 1;
+
+    // Set fix mode (3 = 3D fix)
+    position.FixMode = 3;
+
+    // Set number of satellites
+    position.Satellites = 10;
+
+    // Set DOP values (typical good values)
+    position.HDOP = 12;  // 1.2
+    position.VDOP = 15;  // 1.5
+    position.PDOP = 19;  // 1.9
+
+    // Set speed and heading (stationary)
+    position.Speed = 50;      // 0 m/s
+    position.Heading = 120;    // 0 degrees
+
+    // Set climb rate (0 m/s)
+    position.ClimbRate = 0;
+
+    // Set turn rate (0 deg/s)
+    position.TurnRate = 0;
+
+    // Calculate the latitude cosine for distance calculations
+    position.calcLatitudeCosine();
+
+    // Set the flags to indicate what data is present
+    position.hasGPS = 1;      // GPS data present
+    position.hasTime = 1;     // Time present
+    position.hasDate = 1;     // Date present
+    position.hasRMC = 1;      // RMC sentence present
+    position.hasGGA = 1;      // GGA sentence present
+    position.hasGSA = 1;      // GSA sentence present
+    position.hasGeoidSepar = 1; // Geoid separation present
+    position.isReady = true;
+    position.Sent = false;
+    return &position;
+}
+
 void FlightProcess(void)
 { bool PrevInFlight=Flight.inFlight();
   GPS_Position &GPS = GPS_Pos[GPS_PosIdx];
@@ -142,7 +216,11 @@ static char GPS_Cmd[64];         // command to be send to the GPS
 // ----------------------------------------------------------------------------
 
 int16_t GPS_AverageSpeed(void)                        // get average speed based on stored GPS positions
-{ uint8_t Count=0;
+{
+#ifdef WITH_STATIC_POSITION
+  return 50;
+#endif
+  uint8_t Count=0;
   int16_t Speed=0;
   for(uint8_t Idx=0; Idx<GPS_PosPipeSize; Idx++)      // loop over GPS positions
   { GPS_Position *Pos = GPS_Pos+Idx;
@@ -638,7 +716,11 @@ static void GPS_BurstEnd(void)                                             // wh
 // ----------------------------------------------------------------------------
 
 GPS_Position *GPS_getPosition(uint8_t &BestIdx, int16_t &BestRes, int8_t Sec, int16_t Frac, bool Ready) // return GPS position closest to the given Sec.Frac
-{ int32_t TargetTime = Frac+(int32_t)Sec*1000;                            // target time including the seconds
+{
+#ifdef WITH_STATIC_POSITION
+return staticPos();
+#endif
+int32_t TargetTime = Frac+(int32_t)Sec*1000;                            // target time including the seconds
   BestIdx=0; BestRes=0x7FFF;
   for(uint8_t Idx=0; Idx<GPS_PosPipeSize; Idx++)                         // run through the GPS positions stored in the pipe
   { GPS_Position *Pos=GPS_Pos+Idx;
@@ -651,7 +733,11 @@ GPS_Position *GPS_getPosition(uint8_t &BestIdx, int16_t &BestRes, int8_t Sec, in
   return BestRes==0x7FFF ? 0:GPS_Pos+BestIdx; }
 
 GPS_Position *GPS_getPosition(void)                                       // return most recent GPS_Position which has time/position data
-{ uint8_t PrevIdx=GPS_PosIdx;
+{
+#ifdef WITH_STATIC_POSITION
+return staticPos();
+#endif
+uint8_t PrevIdx=GPS_PosIdx;
   GPS_Position *PrevPos = GPS_Pos+PrevIdx;
   if(PrevPos->isReady) return PrevPos;
   PrevIdx=(PrevIdx+PosPipeIdxMask)&PosPipeIdxMask;
@@ -660,7 +746,11 @@ GPS_Position *GPS_getPosition(void)                                       // ret
   return 0; }
 
 GPS_Position *GPS_getPosition(int8_t Sec)                                // return the GPS_Position which corresponds to given Sec (may be incomplete and not valid)
-{ for(uint8_t Idx=0; Idx<GPS_PosPipeSize; Idx++)
+{
+#ifdef WITH_STATIC_POSITION
+return staticPos();
+#endif
+for(uint8_t Idx=0; Idx<GPS_PosPipeSize; Idx++)
   { int8_t PosSec = GPS_Pos[Idx].Sec; if(GPS_Pos[Idx].mSec>=500) { PosSec++; if(PosSec>=60) PosSec-=60; }
     if(Sec==PosSec) return GPS_Pos+Idx; }
   return 0; }

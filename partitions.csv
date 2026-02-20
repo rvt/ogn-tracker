@@ -6,7 +6,7 @@ nvs,data,nvs,0x9000,24K,
 # 4 KB
 phy_init,data,phy,0xf000,4K,
 # application (code): 1800 KB
-factory,app,factory,0x10000,1800K,
+factory,app,factory,0x10000,1850K,
 # SPIFFS in Flash: 2048 kB
 # intlog,data,spiffs,,0x200000,
 # FAT in Flash: 2048 KB
